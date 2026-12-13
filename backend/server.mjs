@@ -56,7 +56,7 @@ class Api {
  if(org.length>250)fail(400,'Za długa nazwa instytucji.');
  const c=await db.connect();let id;
  try{await c.query('BEGIN');
- const r=await c.query("INSERT INTO wcag_auth.accounts(email,password_hash,display_name) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id",[email,await argon2.hash(pw)]);
+ const r=await c.query("INSERT INTO wcag_auth.accounts(email,password_hash,display_name) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id",[email,await argon2.hash(pw),name]);
  id=r.rows[0]?.id;
  if(id&&org){const o=await c.query('INSERT INTO wcag_core.organizations(name) VALUES($1) RETURNING id',[org]);await c.query("INSERT INTO wcag_core.memberships(organization_id,account_id,role) VALUES($1,$2,'ADMIN')",[o.rows[0].id,id]);}
  await c.query('COMMIT');
