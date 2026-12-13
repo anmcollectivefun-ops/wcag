@@ -1,3 +1,4 @@
+import {workspace} from './workspace.mjs';
 const $=id=>document.getElementById(id);
 const forms=['login','register','forgot','resend','reset','verify'];
 const fragment=new URLSearchParams(location.hash.slice(1));
@@ -16,5 +17,14 @@ if(actionToken)view(fragment.has('reset')?'reset':'verify');else dashboard().cat
 
 $('website-form').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;try{await api('websites',Object.fromEntries(new FormData(form)));form.reset();await dashboard();status('Witryna dodana.')}catch(err){status('',err.message)}});
 
-function clientPane(id){for(const p of document.querySelectorAll('.client-pane'))p.hidden=p.id!=='client-'+id;for(const b of document.querySelectorAll('[data-client-target]'))b.setAttribute('aria-expanded',String(b.dataset.clientTarget===id));document.getElementById('client-'+id)?.focus()}
-for(const b of document.querySelectorAll('[data-client-target]'))b.addEventListener('click',()=>clientPane(b.dataset.clientTarget));for(const b of document.querySelectorAll('[data-client-close]'))b.addEventListener('click',()=>{document.getElementById('client-'+b.dataset.clientClose).hidden=true;const trigger=document.querySelector('[data-client-target="'+b.dataset.clientClose+'"]');trigger.setAttribute('aria-expanded','false');trigger.focus()});
+let clientLayout;
+document.addEventListener('wcag:account',e=>{
+ if(e.detail.role==='SUPER_ADMIN'||clientLayout)return;
+ const root=$('dashboard'),home=root.querySelector('.client-groups'),panes=[...root.querySelectorAll('.client-pane')];
+ const groups=[...home.querySelectorAll(':scope > section')].map(section=>[section.querySelector('h2').textContent,[...section.querySelectorAll('.module-tile')].map(tile=>{const key=tile.dataset.clientTarget||tile.getAttribute('href'),icon=tile.querySelector('use').getAttribute('href').split('#').pop();return [key,tile.querySelector('.module-title').textContent,icon,tile.tagName==='A'?tile.getAttribute('href'):undefined]})]);
+ clientLayout=workspace(root,home,groups,(key,content,focus)=>{for(const p of panes)p.hidden=p.id!=='client-'+key;for(const btn of home.querySelectorAll('[data-client-target]'))btn.setAttribute('aria-expanded',String(btn.dataset.clientTarget===key));if(focus)(key==='home'?$('heading'):$('client-'+key))?.focus()});
+ for(const p of panes)clientLayout.content.append(p);
+ for(const btn of home.querySelectorAll('[data-client-target]'))btn.addEventListener('click',()=>clientLayout.navigate(btn.dataset.clientTarget));
+ for(const btn of root.querySelectorAll('[data-client-close]'))btn.addEventListener('click',()=>clientLayout.navigate('home'));
+ clientLayout.restore();
+});
