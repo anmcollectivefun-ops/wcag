@@ -1,7 +1,33 @@
 <!doctype html>
-<html lang="pl" data-theme="light" data-text-size="a"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Konto — ANM WCAG</title><link rel="stylesheet" href="/assets/fonts/atkinson.css"><link rel="stylesheet" href="/src/theme.css"><link rel="stylesheet" href="/src/account.css"><script type="module" src="/src/theme.mjs"></script><script type="module" src="/src/account.mjs"></script><script type="module" src="/src/admin.mjs"></script><link rel="stylesheet" href="/src/admin.css"></head>
-<body><a class="skip" href="#main">Przejdź do treści</a><header><a class="brand" href="/">ANM WCAG</a><nav aria-label="Nawigacja"><a href="/">Strona główna</a><a href="/audyt.html">Audyt WCAG</a><button type="button" id="logout" hidden>Wyloguj</button></nav><div class="tools" role="group" aria-label="Ustawienia dostępności"><button data-theme-choice="light" type="button">Jasny</button><button data-theme-choice="dark" type="button">Ciemny</button><button data-theme-choice="reading" type="button">Czytanie</button><button data-text-size-choice="a" type="button" aria-label="Tekst 100%">A</button><button data-text-size-choice="aa" type="button" aria-label="Tekst 150%">AA</button><button data-text-size-choice="aaa" type="button" aria-label="Tekst 200%">AAA</button><button data-contrast-toggle type="button">Wysoki kontrast</button></div></header>
-<main id="main" tabindex="-1"><h1 id="heading" tabindex="-1">Twoje konto</h1><p id="announcer" role="status" aria-live="polite"></p><p id="error" role="alert"></p>
+<html lang="pl" data-theme="light" data-text-size="a"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Konto — ANM WCAG</title><link rel="stylesheet" href="/assets/fonts/atkinson.css"><link rel="stylesheet" href="/src/theme.css"><link rel="stylesheet" href="/src/account.css"><script type="module" src="/src/theme.mjs"></script><script type="module" src="/src/site.mjs"></script><script type="module" src="/src/account.mjs"></script><script type="module" src="/src/admin.mjs"></script><link rel="stylesheet" href="/src/admin.css"></head>
+<body><a class="skip" href="#main">Przejdź do treści</a><header class="account-header"><div class="accessibility-bar" role="group" aria-label="Ustawienia dostępności">
+      <div class="shell accessibility-bar-inner">
+        <div class="language-switcher access-group" role="group" aria-label="Język strony">
+          <span class="access-group-label" data-icon="languages">Język</span>
+          <button type="button" aria-pressed="true" aria-label="PL — język polski">PL</button>
+          <button type="button" disabled aria-label="EN — język angielski, w przygotowaniu">EN</button>
+          <button type="button" disabled aria-label="UA — język ukraiński, w przygotowaniu">UA</button>
+        </div>
+        <div class="text-size-switcher access-group" role="group" aria-label="Rozmiar tekstu">
+          <span class="access-group-label" data-icon="text-size">Tekst</span>
+          <button type="button" data-text-size-choice="a" aria-pressed="true" aria-label="Rozmiar tekstu A, 100 procent treści">A</button>
+          <button type="button" data-text-size-choice="aa" aria-pressed="false" aria-label="Rozmiar tekstu AA, 150 procent treści">AA</button>
+          <button type="button" data-text-size-choice="aaa" aria-pressed="false" aria-label="Rozmiar tekstu AAA, 200 procent treści">AAA</button>
+        </div>
+        <button class="access-tool" type="button" data-contrast-toggle data-icon="eye-contrast" aria-pressed="false">
+          <span>Wysoki kontrast</span>
+        </button>
+        <div class="theme-switcher access-group" role="group" aria-label="Motyw strony">
+          <button type="button" data-theme-choice="light" data-icon="sun" aria-pressed="true">Jasny</button>
+          <button type="button" data-theme-choice="dark" data-icon="moon" aria-pressed="false">Ciemny</button>
+          <button type="button" data-theme-choice="reading" data-icon="book-open" aria-pressed="false">Czytanie</button>
+        </div>
+        <button class="access-tool" type="button" data-read-page data-icon="volume-2" aria-pressed="false">
+          <span data-reader-label>Przeczytaj stronę</span>
+        </button>
+      </div>
+    </div><div class="account-nav"><a class="brand" href="/">ANM WCAG</a><nav aria-label="Nawigacja"><a href="/">Strona główna</a><a href="/audyt.html">Audyt WCAG</a><button type="button" id="logout" hidden>Wyloguj</button></nav></div></header>
+<main id="main" tabindex="-1"><h1 id="heading" tabindex="-1">Twoje konto</h1><p id="announcer" data-theme-announcer role="status" aria-live="polite"></p><p id="error" role="alert"></p>
 <section id="auth" aria-label="Dostęp do konta"><nav aria-label="Opcje konta" class="tools"><button data-view="login" type="button">Logowanie</button><button data-view="register" type="button">Rejestracja</button><button data-view="forgot" type="button">Reset hasła</button><button data-view="resend" type="button">Wyślij ponownie link</button></nav>
 <form id="login"><h2>Zaloguj się</h2><label>E-mail<input name="email" type="email" autocomplete="username" required maxlength="254"></label><label>Hasło<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><button class="primary">Zaloguj się</button></form>
 <form id="register" hidden><h2>Załóż bezpłatne konto</h2><label>Imię i nazwisko<input name="name" autocomplete="name" required maxlength="150"></label><label>E-mail<input name="email" type="email" autocomplete="email" required maxlength="254"></label><label>Typ konta<select id="account-type"><option value="individual">Indywidualne</option><option value="organization">Instytucja lub firma</option></select></label><label id="organization-label" hidden>Nazwa instytucji<input name="organization" autocomplete="organization" maxlength="250" disabled></label><label>Hasło (minimum 12 znaków)<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p>Zapoznaj się z <a href="/regulamin.html">regulaminem</a> i <a href="/polityka-prywatnosci.html">polityką prywatności</a>.</p><label class="check"><input type="checkbox" required name="terms" value="yes"> Akceptuję regulamin.</label><button class="primary">Załóż konto</button></form>

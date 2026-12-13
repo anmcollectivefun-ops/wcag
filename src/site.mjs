@@ -139,11 +139,11 @@ function collectReadableContent() {
   const selector = [
     'main h1','main h2','main h3','main h4',
     'main p','main li','main dt','main dd','main summary','main figcaption',
-    'main a.button','main img[alt]:not([alt=""])'
+    'main a.button','main img[alt]:not([alt=""])','main th','main td','main .module-tile span','main .module-tile small'
   ].join(',');
   return [...document.querySelectorAll(selector)]
     .filter(node => {
-      if (node.closest('[aria-hidden="true"]')) return false;
+      if (node.closest('[aria-hidden="true"], [hidden], [inert]') || !node.getClientRects().length) return false;
       const style = getComputedStyle(node);
       return style.display !== 'none' && style.visibility !== 'hidden';
     })
@@ -229,6 +229,8 @@ function setupPageReader() {
     speakNext(currentSession);
   });
 
+  document.addEventListener('wcag:account', () => { if (reading) stop(); });
+  document.querySelector('#logout')?.addEventListener('click', () => { if (reading) stop(); });
   window.addEventListener('beforeunload', () => synth.cancel());
 }
 
