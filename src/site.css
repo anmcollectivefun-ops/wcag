@@ -2555,3 +2555,6 @@ html:not([data-theme="dark"]):not([data-theme="reading"]) :where(.article-end,.a
 .accessible-example .button{white-space:normal;max-width:100%;height:auto;min-height:48px}
 .form-result:not(:empty){border-inline-start:4px solid var(--gold);padding:1rem;margin-top:1.5rem}
 @media(max-width:760px){.form-showcase-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Account shortcut remains visible outside the collapsible navigation. */
+.navigation-row .header-account{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:44px;min-width:44px;padding:.5rem .75rem;border:1px solid var(--border);border-radius:9px;color:var(--gold);background:var(--surface);text-decoration:none;font-weight:700;flex:0 1 auto;max-width:100%;overflow-wrap:anywhere}.header-account .icon{width:1.55em;height:1.55em}.navigation-row .header-account:hover,.navigation-row .header-account:focus-visible{background:var(--gold);color:var(--on-gold)}.header-account:focus-visible{outline:3px solid var(--focus);outline-offset:3px}@media(max-width:900px){.navigation-row .header-account{order:1}.navigation-row .main-nav{order:2}.navigation-row .nav-toggle{margin-left:auto}}html[data-contrast=high] .header-account{border-width:2px}
