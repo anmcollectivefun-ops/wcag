@@ -6,7 +6,7 @@ export async function publicPages(directory = root) {
   const entries = await readdir(directory, { withFileTypes: true });
   const pages = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (entry.name.startsWith('.') || ['node_modules', 'audit-artifacts', 'coverage'].includes(entry.name)) continue;
+    if (entry.name.startsWith('.') || ['node_modules', 'audit-artifacts', 'coverage', 'backend', 'konto'].includes(entry.name)) continue;
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) pages.push(...await publicPages(filename));
     else if (entry.name.endsWith('.html')) {

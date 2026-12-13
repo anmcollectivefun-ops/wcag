@@ -1,4 +1,5 @@
 import http from 'node:http';
+import https from 'node:https';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +30,9 @@ function resolveResource(requestUrl) {
   try { pathname = decodeURIComponent(new URL(requestUrl, 'http://localhost').pathname); }
   catch { return null; }
   if (pathname === '/') pathname = '/index.html';
+  if (pathname === '/konto/' || pathname === '/konto') pathname = '/konto/index.html';
+  if (!/^\/(?:[^/]+\.html|konto\/index\.html|baza-wiedzy\/[^/]+\.html|assets\/[^?]+|src\/[^/]+\.(?:css|mjs)|site\.webmanifest)$/.test(pathname)) return null;
+  if (pathname.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const resolved = path.resolve(root, `.${pathname}`);
   if (!resolved.startsWith(`${root}${path.sep}`) || !contentTypes.has(path.extname(resolved))) return null;
   return resolved;
@@ -43,6 +47,16 @@ export const server = http.createServer(async (req, res) => {
     'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'no-store'
   };
+  if ((req.url || '').startsWith('/api/')) {
+    if (!process.env.ACCOUNT_API_URL) { res.writeHead(503, {...headers,'Content-Type':'application/json'}); res.end(JSON.stringify({message:'Usługa kont jest chwilowo niedostępna.'})); return; }
+    const upstream = new URL(process.env.ACCOUNT_API_URL);
+    upstream.pathname = new URL(req.url,'http://localhost').pathname;
+    upstream.search = '';
+    const forwarded = {...req.headers,host:upstream.host};
+    delete forwarded['x-forwarded-for']; delete forwarded['x-forwarded-host']; delete forwarded['x-forwarded-proto'];
+    const proxy = (upstream.protocol === 'https:' ? https : http).request(upstream,{method:req.method,headers:forwarded,timeout:30000},answer=>{res.writeHead(answer.statusCode,{...answer.headers,...headers});answer.pipe(res)});
+    proxy.on('timeout',()=>proxy.destroy());proxy.on('error',()=>{if(!res.headersSent){res.writeHead(502,{...headers,'Content-Type':'application/json'});res.end(JSON.stringify({message:'Usługa kont jest chwilowo niedostępna.'}));}else res.destroy()});req.on('aborted',()=>proxy.destroy());req.pipe(proxy);return;
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { ...headers, Allow: 'GET, HEAD' }); res.end('Method not allowed'); return;
   }
@@ -60,5 +74,5 @@ export const server = http.createServer(async (req, res) => {
 });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  server.listen(port, host, () => console.log(`ANM Access: http://${host}:${port}`));
+  server.listen(port, host, () => console.log(`ANM WCAG: http://${host}:${port}`));
 }
