@@ -10,7 +10,7 @@ export function target(raw){
  u.hash='';u.search='';return u;
 }
 export function publicIP(ip){try{const a=ipaddr.process(ip);return a.kind()==='ipv4'&&a.range()==='unicast'&&!a.match(ipaddr.parse('192.0.0.0'),24)&&!a.match(ipaddr.parse('198.18.0.0'),15)}catch{return false}}
-async function download(u,depth=0,deadline=Date.now()+18000,host=u.hostname.replace(/^www\./,'')){
+async function download(u,depth=0,deadline=Date.now()+18000,host=u.hostname.replace(/^www\./,''),kind='html'){
  if(Date.now()>deadline||u.hostname.replace(/^www\./,'')!==host)throw Error('Limit czasu lub przekierowanie poza domenę.');
  if(depth>4)throw Error('Za dużo przekierowań.');
  const addresses=await Promise.race([lookup(u.hostname,{all:true,family:4}),new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error('Limit czasu DNS.')),Math.max(1,Math.min(4000,deadline-Date.now())));t.unref()})]);
@@ -19,13 +19,13 @@ async function download(u,depth=0,deadline=Date.now()+18000,host=u.hostname.repl
  const response=await new Promise((resolve,reject)=>{
   const lib=u.protocol==='https:'?https:http;
   let timer;
-  const req=lib.get(u,{agent:false,family:4,autoSelectFamily:false,lookup:(_h,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4),headers:{'User-Agent':'ANM-WCAG-Static-Audit/1.0','Accept':'text/html','Accept-Encoding':'identity'}},res=>{
+  const req=lib.get(u,{agent:false,family:4,autoSelectFamily:false,lookup:(_h,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4),headers:{'User-Agent':'ANM-WCAG-Static-Audit/1.0','Accept':kind==='xml'?'application/xml,text/xml,text/plain':'text/html','Accept-Encoding':'identity'}},res=>{
    if([301,302,303,307,308].includes(res.statusCode)){res.destroy();resolve({redirect:res.headers.location});return}
-   if(res.statusCode<200||res.statusCode>=300||!String(res.headers['content-type']).includes('text/html')){res.destroy();reject(Error('Strona nie zwróciła poprawnego dokumentu HTML.'));return}
+   if(res.statusCode<200||res.statusCode>=300||!(kind==='xml'?/xml|text\/plain/i.test(String(res.headers['content-type'])):String(res.headers['content-type']).includes('text/html'))){res.destroy();reject(Error('Strona nie zwróciła poprawnego dokumentu HTML.'));return}
    let bytes=0;const chunks=[];res.on('data',c=>{bytes+=c.length;if(bytes>2000000){req.destroy(Error('Dokument przekracza limit 2 MB.'));return}chunks.push(c)});res.on('end',()=>resolve({html:Buffer.concat(chunks).toString('utf8')}));res.on('error',reject);res.on('aborted',()=>reject(Error('Przerwano pobieranie.')));
   });timer=setTimeout(()=>req.destroy(Error('Limit czasu pobierania.')),Math.max(1,Math.min(7000,deadline-Date.now())));req.on('close',()=>clearTimeout(timer));req.on('error',reject);
  });
- if(response.redirect)return download(target(new URL(response.redirect,u).href),depth+1,deadline,host);
+ if(response.redirect)return download(target(new URL(response.redirect,u).href),depth+1,deadline,host,kind);
  if(!response.html)throw Error('Brak dokumentu HTML.');
  return {...response,url:u.href};
 }
@@ -85,4 +85,20 @@ export async function scan(raw){
  }
  if(!pages.length)throw Error('Brak dostępnych dokumentów HTML.');
  return {url:first,engine:'static-domain-v2',scope:'Analiza źródłowego HTML maksymalnie 10 podstron, bez renderowania CSS i JavaScript. Wskazania wymagają weryfikacji; wynik nie potwierdza zgodności WCAG.',pages,errors,remaining:queue.length,issueCount:pages.reduce((n,p)=>n+p.issueCount,0),images:pages.reduce((n,p)=>n+p.images,0),links:pages.reduce((n,p)=>n+p.links,0),forms:pages.reduce((n,p)=>n+p.forms,0),findings:pages.flatMap(p=>p.findings.map(f=>({...f,url:p.url}))),headings:pages[0].headings,pdfs:[...pdfs],declarations:[...declarations],manualReview:['Kontrast po renderowaniu CSS','Klawiatura i fokus','Czytniki ekranu','Skalowanie 200% i reflow','Treści dynamiczne','Jakość opisów i napisów','Dostępność dokumentów PDF']};
+}
+
+export async function discoverSitemap(raw){
+ const root=target(raw),host=root.hostname.replace(/^www\./,''),deadline=Date.now()+18000,queue=[new URL('/sitemap.xml',root).href],seen=new Set(),urls=new Set([root.href]);let truncated=false,errors=[];
+ while(queue.length&&seen.size<12&&Date.now()<deadline){
+ const href=queue.shift();if(seen.has(href))continue;seen.add(href);
+ try{const doc=await download(target(href),0,deadline,host,'xml');const $=load(doc.html,{xmlMode:true});const index=$('sitemapindex').length>0;
+ for(const n of $(index?'sitemap > loc':'url > loc').toArray()){try{const u=target($(n).text().trim());if(u.hostname.replace(/^www\./,'')!==host)continue;if(index){if(!seen.has(u.href)&&!queue.includes(u.href)&&queue.length<100)queue.push(u.href)}else if(urls.size<5000)urls.add(u.href);else truncated=true}catch{}}
+ }catch{errors.push(href)}
+ }
+ return {urls:[...urls],truncated:truncated||queue.length>0,errors};
+}
+export async function inspectPage(raw,origin){
+ const u=target(raw),host=target(origin).hostname.replace(/^www\./,'');const doc=await download(u,0,Date.now()+10000,host);const $=load(doc.html),links=new Set(),pdfs=new Set(),declarations=new Set();
+ for(const a of $('a[href]').slice(0,2000).toArray()){try{const link=target(new URL($(a).attr('href'),doc.url).href);if(link.hostname.replace(/^www\./,'')!==host)continue;const path=link.pathname.toLowerCase();if(path.endsWith('.pdf')){pdfs.add(link.href);continue}if(/deklaracj[ae].*dost[eę]pno|deklaracja-dostepnosci/i.test(path+' '+$(a).text()))declarations.add(link.href);if(/\.(zip|jpg|jpeg|png|webp|svg|mp4|docx|xlsx|css|js|xml|json)$/i.test(path))continue;links.add(link.href)}catch{}}
+ return {url:u.href,actual:doc.url,...inspect(doc.html),discovered:[...links],pdfs:[...pdfs],declarations:[...declarations]};
 }
