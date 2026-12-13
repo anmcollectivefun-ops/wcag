@@ -43,6 +43,8 @@
   <script defer src="/assets/vendor/gsap.min.js"></script>
   <script type="module" src="/src/theme.mjs"></script>
   <script type="module" src="/src/site.mjs"></script>
+  <script type="module" src="/src/public-scan.mjs"></script>
+  <link rel="stylesheet" href="/src/public-scan.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Przejdź do treści</a>
@@ -113,6 +115,30 @@
         </figure>
       </div>
     </section>
+    <section class="section public-scan" id="skaner" aria-labelledby="scan-title">
+      <div class="shell">
+        <div class="scan-panel">
+          <h2 id="scan-title">Sprawdź dostępność swojej strony</h2>
+          <p>Dowiedz się, co może utrudniać użytkownikom korzystanie z Twojej witryny.</p>
+          <form id="public-scan-form">
+            <label for="scan-url">Adres strony internetowej (wymagane)</label>
+            <div class="scan-input-row"><input id="scan-url" name="url" type="text" inputmode="url" autocomplete="url" required maxlength="2048" placeholder="https://twojastrona.pl" aria-describedby="scan-hint"><button type="submit" class="button button-primary" disabled>Sprawdź bezpłatnie</button></div>
+            <p id="scan-hint">Bez rejestracji i bez opłat. Wstępna analiza jednej publicznej strony.</p>
+          </form>
+          <noscript><p>Włącz JavaScript, aby skorzystać ze skanera. Możesz również <a href="/kontakt.html">skontaktować się z nami</a>.</p></noscript>
+          <p id="scan-status" role="status" aria-live="polite"></p>
+          <p id="scan-error" role="alert"></p>
+          <section id="scan-result" hidden tabindex="-1" aria-labelledby="scan-result-title">
+            <h3 id="scan-result-title">Twój wynik poglądowy</h3>
+            <p id="scan-domain"></p>
+            <dl class="scan-metrics"><div><dt>Wskazania do weryfikacji</dt><dd id="scan-count"></dd></div><div><dt>Sprawdzone obrazy</dt><dd id="scan-images"></dd></div><div><dt>Linki</dt><dd id="scan-links"></dd></div></dl>
+            <h4>Wybrane wskazania</h4><ul id="scan-findings"></ul>
+            <p id="scan-scope"></p>
+            <div class="scan-offer"><h3>Poznaj szczegóły i dowiedz się, co poprawić</h3><p class="scan-price">99 zł <span>za pełny raport automatyczny</span></p><p>Planowany pełny raport obejmie szczegółowe wyniki, lokalizacje problemów i zalecenia naprawcze. Sprzedaż zostanie uruchomiona po zakończeniu testów silnika.</p><div class="scan-actions"><a class="button button-primary" href="/konto/">Utwórz konto lub zaloguj się</a><a class="button" href="/kontakt.html">Poproś o pomoc</a></div></div>
+          </section>
+        </div>
+      </div>
+    </section>
     <section class="section">
       <div class="shell audit-overview">
         <div>
@@ -126,7 +152,7 @@
         <aside class="audit-panel" data-reveal aria-labelledby="audit-panel-title">
           <h2 id="audit-panel-title">Poziomy raportu</h2>
           <div class="audit-levels" role="group" aria-label="Poziomy WCAG"><span class="audit-level">A</span><span class="audit-level">AA</span><span class="audit-level">AAA</span></div>
-          <p>Skaner online jest w przygotowaniu. Już teraz możesz napisać do nas i zapytać o audyt strony.</p>
+          <p>Skorzystaj z formularza powyżej, aby sprawdzić dostępność skanera, lub skontaktuj się z nami w sprawie audytu eksperckiego.</p>
         </aside>
       </div>
     </section>
