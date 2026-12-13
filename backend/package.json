@@ -18,6 +18,8 @@
     "pg": "^8.13.0",
     "argon2": "^0.44.0",
     "nodemailer": "^7.0.0",
-    "express-rate-limit": "^8.0.0"
+    "express-rate-limit": "^8.0.0",
+    "cheerio": "1.1.2",
+    "ipaddr.js": "2.2.0"
   }
 }

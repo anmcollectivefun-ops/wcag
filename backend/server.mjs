@@ -1,3 +1,4 @@
+import { scan } from './scanner.mjs';
 import 'reflect-metadata';
 import { Module, Controller, Get, Post, Req, Res, HttpException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -46,6 +47,7 @@ async function consume(req,purpose){
  await c.query('COMMIT');return {ok:true};
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
+let activeScan=false;
 class Api {
  async health(){await db.query('SELECT 1');return {ok:true,service:'ANM WCAG'}}
  async register(req){
@@ -83,6 +85,8 @@ class Api {
  async requireAdmin(req){const a=await account(req);if(a.role!=='SUPER_ADMIN')fail(403,'Brak uprawnień.');return a}
  async createOrganization(req){await this.requireAdmin(req);const name=typeof req.body?.name==='string'?req.body.name.trim():'';const nip=String(req.body?.nip||'').trim();if(!name||name.length>250||(nip&&!/^\d{10}$/.test(nip)))fail(400,'Sprawdź nazwę i NIP.');return (await db.query('INSERT INTO wcag_core.organizations(name,nip) VALUES($1,$2) RETURNING id,name',[name,nip||null])).rows[0]}
  async addWebsite(req){const a=await account(req);let url;try{url=new URL(req.body?.url);if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>2048)throw Error()}catch{fail(400,'Podaj poprawny adres HTTP lub HTTPS.')}const org=req.body?.organization_id||null;if(org){if(typeof org!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(org))fail(400,'Nieprawidłowa instytucja.');const r=await db.query("SELECT id FROM wcag_core.organizations WHERE id=$1 AND ($2='SUPER_ADMIN' OR EXISTS(SELECT 1 FROM wcag_core.memberships WHERE organization_id=$1 AND account_id=$3 AND role='ADMIN'))",[org,a.role,a.id]);if(!r.rowCount)fail(403,'Brak dostępu do instytucji.')}return (await db.query('INSERT INTO wcag_core.websites(url,organization_id,owner_account_id) VALUES($1,$2,$3) RETURNING id,url',[url.href,org,org?null:a.id])).rows[0]}
+ async scanDomain(req){const a=await this.requireAdmin(req);if(activeScan)fail(429,'Trwa inny skan.');activeScan=true;try{let result;try{result=await scan(req.body?.url)}catch{fail(422,'Nie udało się pobrać publicznej strony HTML. Sprawdź adres i dostępność witryny.')}const r=await db.query('INSERT INTO wcag_audit.scans(account_id,url,result) VALUES($1,$2,$3) RETURNING id,created_at',[a.id,result.url,JSON.stringify(result)]);return {...r.rows[0],...result}}finally{activeScan=false}}
+ async scanHistory(req){await this.requireAdmin(req);return (await db.query('SELECT id,url,created_at,result FROM wcag_audit.scans ORDER BY created_at DESC LIMIT 25')).rows}
  async requestReset(req){return this.requestAction(req,'RESET_PASSWORD')}
  async resend(req){return this.requestAction(req,'VERIFY_EMAIL')}
  async requestAction(req,purpose){const email=emailOf(req.body?.email);const r=await db.query('SELECT id,email_verified_at FROM wcag_auth.accounts WHERE email=$1 AND disabled_at IS NULL',[email]);const a=r.rows[0];if(a&&(purpose==='RESET_PASSWORD'||!a.email_verified_at))try{await sendAction(a.id,email,purpose)}catch{console.error('Action delivery failed')}return {ok:true,message:'Jeżeli konto spełnia warunki, wysłaliśmy link.'}}
@@ -90,7 +94,7 @@ class Api {
  async reset(req){return consume(req,'RESET_PASSWORD')}
 }
 Controller('api')(Api);
-for(const [method,path,verb,withRes] of [['health','health',Get,false],['register','auth/register',Post,false],['login','auth/login',Post,true],['logout','auth/logout',Post,true],['me','auth/me',Get,false],['websites','websites',Get,false],['admin','admin/summary',Get,false],['adminAccounts','admin/accounts',Get,false],['adminOrganizations','admin/organizations',Get,false],['adminWebsites','admin/websites',Get,false],['createOrganization','admin/organizations',Post,false],['addWebsite','websites',Post,false],['requestReset','auth/forgot',Post,false],['resend','auth/resend',Post,false],['verify','auth/verify',Post,false],['reset','auth/reset',Post,false]]){verb(path)(Api.prototype,method,Object.getOwnPropertyDescriptor(Api.prototype,method));Req()(Api.prototype,method,0);if(withRes)Res({passthrough:true})(Api.prototype,method,1)}
+for(const [method,path,verb,withRes] of [['health','health',Get,false],['register','auth/register',Post,false],['login','auth/login',Post,true],['logout','auth/logout',Post,true],['me','auth/me',Get,false],['websites','websites',Get,false],['admin','admin/summary',Get,false],['scanDomain','admin/scans',Post,false],['scanHistory','admin/scans',Get,false],['adminAccounts','admin/accounts',Get,false],['adminOrganizations','admin/organizations',Get,false],['adminWebsites','admin/websites',Get,false],['createOrganization','admin/organizations',Post,false],['addWebsite','websites',Post,false],['requestReset','auth/forgot',Post,false],['resend','auth/resend',Post,false],['verify','auth/verify',Post,false],['reset','auth/reset',Post,false]]){verb(path)(Api.prototype,method,Object.getOwnPropertyDescriptor(Api.prototype,method));Req()(Api.prototype,method,0);if(withRes)Res({passthrough:true})(Api.prototype,method,1)}
 class AppModule{};Module({controllers:[Api]})(AppModule);
 const app=await NestFactory.create(AppModule,{logger:['error','warn','log']});
 app.getHttpAdapter().getInstance().disable('x-powered-by');
