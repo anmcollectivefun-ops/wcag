@@ -1,0 +1,92 @@
+import 'reflect-metadata';
+import { Module, Controller, Get, Post, Req, Res, HttpException } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import pg from 'pg';
+import argon2 from 'argon2';
+import nodemailer from 'nodemailer';
+import { randomBytes, createHash } from 'node:crypto';
+import { rateLimit } from 'express-rate-limit';
+const { DATABASE_URL, PUBLIC_ORIGIN, SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
+if (!DATABASE_URL || !PUBLIC_ORIGIN || !SMTP_HOST || !SMTP_FROM) throw Error('Missing configuration');
+const origin = new URL(PUBLIC_ORIGIN).origin;
+if (!origin.startsWith('https://') && process.env.NODE_ENV === 'production') throw Error('HTTPS required');
+const db = new pg.Pool({connectionString:DATABASE_URL});
+const mail = nodemailer.createTransport({host:SMTP_HOST,port:Number(SMTP_PORT||587),secure:Number(SMTP_PORT)===465,requireTLS:Number(SMTP_PORT)!==465,auth:SMTP_USER?{user:SMTP_USER,pass:SMTP_PASSWORD}:undefined});
+const token=()=>randomBytes(32).toString('base64url');
+const hash=t=>createHash('sha256').update(t).digest('hex');
+const fail=(status,message)=>{throw new HttpException(message,status)};
+const emailOf=v=>typeof v==='string'&&v.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim())?v.trim().toLowerCase():fail(400,'Podaj poprawny adres e-mail.');
+const passwordOf=v=>typeof v==='string'&&v.length>=12&&v.length<=128?v:fail(400,'Hasło musi mieć od 12 do 128 znaków.');
+const dummy=await argon2.hash(token());
+const cookieName=origin.startsWith('https:')?'__Host-wcag_session':'wcag_session';
+const cookieOptions={httpOnly:true,secure:origin.startsWith('https:'),sameSite:'lax',path:'/'};
+const sessionToken=req=>{const value=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);return /^[A-Za-z0-9_-]{43}$/.test(value||'')?value:null};
+async function account(req){
+ const t=sessionToken(req);if(!t)fail(401,'Zaloguj się.');
+ const r=await db.query('SELECT a.id,a.email,a.display_name,a.role FROM wcag_auth.sessions s JOIN wcag_auth.accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND a.disabled_at IS NULL AND a.email_verified_at IS NOT NULL',[hash(t)]);
+ if(!r.rowCount)fail(401,'Zaloguj się.');return r.rows[0];
+}
+async function sendAction(id,email,purpose){
+ const t=token();
+ await db.query("INSERT INTO wcag_auth.action_tokens(account_id,purpose,token_hash,expires_at) VALUES($1,$2,$3,now()+interval '30 minutes')",[id,purpose,hash(t)]);
+ const url=new URL('/konto/',origin);url.hash=(purpose==='VERIFY_EMAIL'?'verify=':'reset=')+t;
+ await mail.sendMail({from:SMTP_FROM,to:email,subject:purpose==='VERIFY_EMAIL'?'ANM WCAG – potwierdź konto':'ANM WCAG – zmiana hasła',text:'Otwórz link w ciągu 30 minut: '+url.href});
+}
+async function consume(req,purpose){
+ const t=req.body?.token;
+ if(typeof t!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(t))fail(400,'Nieprawidłowy link.');
+ const pw=purpose==='RESET_PASSWORD'?await argon2.hash(passwordOf(req.body?.password)):null;
+ const c=await db.connect();
+ try{await c.query('BEGIN');
+ const r=await c.query('UPDATE wcag_auth.action_tokens SET used_at=now() WHERE token_hash=$1 AND purpose=$2 AND used_at IS NULL AND expires_at>now() RETURNING account_id',[hash(t),purpose]);
+ if(!r.rowCount)fail(400,'Link wygasł lub został użyty.');
+ const id=r.rows[0].account_id;
+ if(pw){await c.query('UPDATE wcag_auth.accounts SET password_hash=$1,updated_at=now() WHERE id=$2 AND disabled_at IS NULL',[pw,id]);await c.query('UPDATE wcag_auth.sessions SET revoked_at=now() WHERE account_id=$1 AND revoked_at IS NULL',[id]);await c.query("UPDATE wcag_auth.action_tokens SET used_at=now() WHERE account_id=$1 AND purpose='RESET_PASSWORD' AND used_at IS NULL",[id]);}
+ else await c.query('UPDATE wcag_auth.accounts SET email_verified_at=coalesce(email_verified_at,now()) WHERE id=$1 AND disabled_at IS NULL',[id]);
+ await c.query('COMMIT');return {ok:true};
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+class Api {
+ async health(){await db.query('SELECT 1');return {ok:true,service:'ANM WCAG'}}
+ async register(req){
+ const b=req.body||{},email=emailOf(b.email),pw=passwordOf(b.password);
+ const name=typeof b.name==='string'?b.name.trim():'';
+ if(!name||name.length>150)fail(400,'Podaj imię i nazwisko.');
+ const org=typeof b.organization==='string'?b.organization.trim():'';
+ if(org.length>250)fail(400,'Za długa nazwa instytucji.');
+ const c=await db.connect();let id;
+ try{await c.query('BEGIN');
+ const r=await c.query("INSERT INTO wcag_auth.accounts(email,password_hash,display_name) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id",[email,await argon2.hash(pw)]);
+ id=r.rows[0]?.id;
+ if(id&&org){const o=await c.query('INSERT INTO wcag_core.organizations(name) VALUES($1) RETURNING id',[org]);await c.query("INSERT INTO wcag_core.memberships(organization_id,account_id,role) VALUES($1,$2,'ADMIN')",[o.rows[0].id,id]);}
+ await c.query('COMMIT');
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+ if(id)try{await sendAction(id,email,'VERIFY_EMAIL')}catch{console.error('Verification delivery failed')}
+ return {ok:true,message:'Sprawdź pocztę. Jeżeli konto już istnieje, skorzystaj z logowania lub ponownej wysyłki linku.'};
+ }
+ async login(req,res){
+ const email=emailOf(req.body?.email),pw=passwordOf(req.body?.password);
+ const r=await db.query('SELECT id,password_hash,email_verified_at,disabled_at FROM wcag_auth.accounts WHERE email=$1',[email]);const a=r.rows[0];
+ const valid=await argon2.verify(a?.password_hash||dummy,pw).catch(()=>false);
+ if(!a||!valid||a.disabled_at||!a.email_verified_at)fail(401,'Sprawdź dane logowania i potwierdzenie adresu e-mail.');
+ const t=token();await db.query("INSERT INTO wcag_auth.sessions(account_id,token_hash,expires_at) VALUES($1,$2,now()+interval '7 days')",[a.id,hash(t)]);
+ res.cookie(cookieName,t,{...cookieOptions,maxAge:604800000});return {ok:true};
+ }
+ async logout(req,res){const t=sessionToken(req);if(t)await db.query('UPDATE wcag_auth.sessions SET revoked_at=now() WHERE token_hash=$1',[hash(t)]);res.clearCookie(cookieName,cookieOptions);return {ok:true}}
+ async me(req){const a=await account(req);const r=await db.query('SELECT o.id,o.name,m.role FROM wcag_core.memberships m JOIN wcag_core.organizations o ON o.id=m.organization_id WHERE m.account_id=$1',[a.id]);return {...a,organizations:r.rows}}
+ async websites(req){const a=await account(req);const r=await db.query('SELECT w.id,w.url,w.organization_id FROM wcag_core.websites w WHERE w.owner_account_id=$1 OR EXISTS(SELECT 1 FROM wcag_core.memberships m WHERE m.organization_id=w.organization_id AND m.account_id=$1)',[a.id]);return r.rows}
+ async admin(req){const a=await account(req);if(a.role!=='SUPER_ADMIN')fail(403,'Brak uprawnień.');const r=await db.query('SELECT (SELECT count(*) FROM wcag_auth.accounts) AS accounts,(SELECT count(*) FROM wcag_core.organizations) AS organizations,(SELECT count(*) FROM wcag_core.websites) AS websites');return r.rows[0]}
+ async requestReset(req){return this.requestAction(req,'RESET_PASSWORD')}
+ async resend(req){return this.requestAction(req,'VERIFY_EMAIL')}
+ async requestAction(req,purpose){const email=emailOf(req.body?.email);const r=await db.query('SELECT id,email_verified_at FROM wcag_auth.accounts WHERE email=$1 AND disabled_at IS NULL',[email]);const a=r.rows[0];if(a&&(purpose==='RESET_PASSWORD'||!a.email_verified_at))try{await sendAction(a.id,email,purpose)}catch{console.error('Action delivery failed')}return {ok:true,message:'Jeżeli konto spełnia warunki, wysłaliśmy link.'}}
+ async verify(req){return consume(req,'VERIFY_EMAIL')}
+ async reset(req){return consume(req,'RESET_PASSWORD')}
+}
+Controller('api')(Api);
+for(const [method,path,verb,withRes] of [['health','health',Get,false],['register','auth/register',Post,false],['login','auth/login',Post,true],['logout','auth/logout',Post,true],['me','auth/me',Get,false],['websites','websites',Get,false],['admin','admin/summary',Get,false],['requestReset','auth/forgot',Post,false],['resend','auth/resend',Post,false],['verify','auth/verify',Post,false],['reset','auth/reset',Post,false]]){verb(path)(Api.prototype,method,Object.getOwnPropertyDescriptor(Api.prototype,method));Req()(Api.prototype,method,0);if(withRes)Res({passthrough:true})(Api.prototype,method,1)}
+class AppModule{};Module({controllers:[Api]})(AppModule);
+const app=await NestFactory.create(AppModule,{logger:['error','warn','log']});
+app.getHttpAdapter().getInstance().disable('x-powered-by');
+app.use((req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin!==origin)return res.status(403).json({message:'Niedozwolone źródło żądania.'});next()});
+app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:40,standardHeaders:'draft-8',legacyHeaders:false}));
+await app.listen(Number(process.env.PORT||3000),'0.0.0.0');
