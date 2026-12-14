@@ -4,7 +4,7 @@ services:
     environment:
       SCAN_WORKER_TOKEN: ${SCAN_WORKER_TOKEN:?required}
       SCAN_EGRESS_PROXY: http://proxy:3128
-      SCAN_ISOLATION_CONFIRMED: ${SCAN_ISOLATION_CONFIRMED:-no}
+      SCAN_ISOLATION_CONFIRMED: "no"
     networks:
       isolated: {}
     mem_limit: 1536m
@@ -43,7 +43,8 @@ networks:
     external: true
     name: anm-wcag-isolated
   egress:
-    driver: bridge
+    external: true
+    name: anm-wcag-egress
   backend:
     external: true
     name: coolify
