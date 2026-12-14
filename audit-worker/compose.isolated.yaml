@@ -28,9 +28,9 @@ services:
     security_opt: [no-new-privileges:true]
     restart: "no"
   gateway:
-    image: nginx:alpine
-    volumes:
-      - ./gateway.conf:/etc/nginx/conf.d/default.conf:ro
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
     networks:
       isolated: {}
       backend:
